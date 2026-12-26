@@ -11,7 +11,7 @@ router = APIRouter(prefix="/movies", tags=["movies"])
 
 
 @router.get("/", response_model=list[schemas.MovieRead])
-def list_movies(title: Optional[str] = None, genre: Optional[str] = None, skip: int = 0, limit: int = Query(100, ge=1, le=MAX_PAGE_SIZE), db: Session = Depends(get_db)):
+def list_movies(title: Optional[str] = None, genre: Optional[str] = None, skip: schemas.DbInt = 0, limit: int = Query(100, ge=1, le=MAX_PAGE_SIZE), db: Session = Depends(get_db)):
     return crud.get_movies(db, title=title, genre=genre, skip=skip, limit=limit)
 
 
@@ -21,21 +21,21 @@ def create_movie(movie: schemas.MovieCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/{movie_id}", response_model=schemas.MovieRead)
-def get_movie(movie_id: int, db: Session = Depends(get_db)):
+def get_movie(movie_id: schemas.DbInt, db: Session = Depends(get_db)):
     db_movie = crud.get_movie(db, movie_id)
     if not db_movie:
         raise HTTPException(status_code=404, detail="Película no encontrada")
     return db_movie
 
 @router.get("/{movie_id}/locations", response_model=list[schemas.LocationRead])
-def list_movie_locations(movie_id: int, db: Session = Depends(get_db)):
+def list_movie_locations(movie_id: schemas.DbInt, db: Session = Depends(get_db)):
     movie = crud.get_movie(db, movie_id)
     if not movie:
         raise HTTPException(status_code=404, detail="Película no encontrada")
     return crud.get_locations_by_movie(db, movie_id)
 
 @router.put("/{movie_id}", response_model=schemas.MovieRead, dependencies=[Depends(require_api_key)])
-def update_movie(movie_id: int, movie: schemas.MovieUpdate, db: Session = Depends(get_db)):
+def update_movie(movie_id: schemas.DbInt, movie: schemas.MovieUpdate, db: Session = Depends(get_db)):
     db_movie = crud.update_movie(db, movie_id, movie)
     if not db_movie:
         raise HTTPException(status_code=404, detail="Película no encontrada")
@@ -43,7 +43,7 @@ def update_movie(movie_id: int, movie: schemas.MovieUpdate, db: Session = Depend
 
 
 @router.delete("/{movie_id}", status_code=204, dependencies=[Depends(require_api_key)])
-def delete_movie(movie_id: int, db: Session = Depends(get_db)):
+def delete_movie(movie_id: schemas.DbInt, db: Session = Depends(get_db)):
     db_movie = crud.delete_movie(db, movie_id)
     if not db_movie:
         raise HTTPException(status_code=404, detail="Película no encontrada")

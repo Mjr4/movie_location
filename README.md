@@ -178,7 +178,7 @@ movie_location/
 |-------|------|-------------|
 | `id` | Integer | Clave primaria |
 | `title` | String | Título (no único; la clave natural es `imdb_id`) |
-| `year` | Integer | Año de estreno |
+| `year` | Integer | Año de estreno (no negativo) |
 | `directors` | list[Director] | Directores (relación muchos-a-muchos) |
 | `genres` | list[Genre] | Géneros (relación muchos-a-muchos) |
 | `imdb_id` | String | ID de IMDb (único, opcional) |
@@ -204,8 +204,8 @@ correspondientes (get-or-create por nombre único).
 | `location_type` | String | `exterior` / `interior` / `mixto` (opcional; la API no valida el valor) |
 | `city` | String | Ciudad (opcional) |
 | `country` | String | País |
-| `latitude` | Float | Latitud (opcional) |
-| `longitude` | Float | Longitud (opcional) |
+| `latitude` | Float | Latitud, de -90 a 90 (opcional) |
+| `longitude` | Float | Longitud, de -180 a 180 (opcional) |
 | `description` | String | Descripción (opcional) |
 | `created_at` | DateTime | Fecha de creación |
 
@@ -250,6 +250,8 @@ la incluyas en un frontend público. Sirve la API solo por HTTPS en producción.
 > Los métodos `POST`, `PUT` y `DELETE` de todas las secciones requieren `X-API-Key`.
 >
 > En los listados, `limit` va de 1 a 500 (default 100); fuera de ese rango responde `400`.
+> En `PUT`, los campos obligatorios (y `directors`/`genres`) se pueden omitir, pero no enviar como `null`.
+>
 > Los filtros de texto buscan coincidencias parciales, sin distinguir mayúsculas.
 
 ### Películas — `/movies`

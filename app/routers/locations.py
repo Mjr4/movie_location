@@ -15,7 +15,7 @@ def list_locations(
     city: Optional[str] = None,
     country: Optional[str] = None,
     type: Optional[str] = None,  # Filtro por tipo de locación (exterior/interior/mixto)
-    skip: int = 0,
+    skip: schemas.DbInt = 0,
     limit: int = Query(100, ge=1, le=MAX_PAGE_SIZE),
     db: Session = Depends(get_db),
 ):
@@ -29,7 +29,7 @@ def create_location(location: schemas.LocationCreate, db: Session = Depends(get_
 
 
 @router.get("/{location_id}", response_model=schemas.LocationRead)
-def get_location(location_id: int, db: Session = Depends(get_db)):
+def get_location(location_id: schemas.DbInt, db: Session = Depends(get_db)):
     db_location = crud.get_location(db, location_id)
     if not db_location:
         raise HTTPException(status_code=404, detail="Locación no encontrada")
@@ -37,7 +37,7 @@ def get_location(location_id: int, db: Session = Depends(get_db)):
 
 
 @router.put("/{location_id}", response_model=schemas.LocationRead, dependencies=[Depends(require_api_key)])
-def update_location(location_id: int, location: schemas.LocationUpdate, db: Session = Depends(get_db)):
+def update_location(location_id: schemas.DbInt, location: schemas.LocationUpdate, db: Session = Depends(get_db)):
     db_location = crud.update_location(db, location_id, location)
     if not db_location:
         raise HTTPException(status_code=404, detail="Locación no encontrada")
@@ -45,7 +45,7 @@ def update_location(location_id: int, location: schemas.LocationUpdate, db: Sess
 
 
 @router.delete("/{location_id}", status_code=204, dependencies=[Depends(require_api_key)])
-def delete_location(location_id: int, db: Session = Depends(get_db)):
+def delete_location(location_id: schemas.DbInt, db: Session = Depends(get_db)):
     db_location = crud.delete_location(db, location_id)
     if not db_location:
         raise HTTPException(status_code=404, detail="Locación no encontrada")
