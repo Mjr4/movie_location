@@ -1,36 +1,53 @@
 # Movie Location API
 
-API REST construida con FastAPI para gestionar locaciones de filmación de películas. Permite catalogar películas, registrar locaciones geográficas y asociarlas entre sí con descripciones de escenas.
+API REST que responde a dos preguntas: **¿dónde se filmó esta película?** y **¿qué películas se filmaron en este lugar?**
+
+- **Catálogo**: guarda películas (año, directores, géneros, ID de IMDb) y locaciones (ciudad, país, coordenadas).
+- **Asociaciones**: une cada película con sus locaciones, con descripción de la escena y notas opcionales.
+- **Búsqueda**: filtra películas por título o género, y locaciones por ciudad, país o tipo.
+- **Carga masiva**: importa lotes de películas con sus locaciones sin duplicar datos.
+- **Acceso**: cualquiera puede leer; para crear, modificar o borrar hace falta una API key.
+
+Es solo el backend: no incluye interfaz web, aunque se puede probar desde el navegador en `/docs`.
+
+## Inicio rápido
+
+Requiere Python 3.10 o superior.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+# Agrega una API key nueva al .env (lo crea si no existe)
+echo "API_KEYS=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')" >> .env
+
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+Abre `http://localhost:8000/docs` para probarla. La base empieza vacía.
 
 ## Stack
 
 - **FastAPI** — framework web
 - **SQLAlchemy** — ORM
-- **SQLite** — base de datos
+- **SQLite** (por defecto, desarrollo) o **PostgreSQL** (producción) — base de datos
 - **Alembic** — migraciones del esquema
 - **Pydantic** — validación de datos
 - **Uvicorn** — servidor ASGI
+- **slowapi** — límite de requests
 - **python-dotenv** — configuración por variables de entorno
-
-## Instalación
-
-```bash
-# Crear y activar entorno virtual
-python -m venv .venv
-source .venv/bin/activate
-
-# Instalar dependencias
-pip install -r requirements.txt
-```
 
 ## Configuración
 
-Crea un archivo `.env` en la raíz del proyecto:
+Se configura con variables de entorno o con un archivo `.env` en la raíz del proyecto (no se sube a git):
 
-```env
-DATABASE_URL=sqlite:///./movie_locations.db
-API_KEYS=<key1>,<key2>
-```
+| Variable | Default | Descripción |
+|----------|---------|-------------|
+| `DATABASE_URL` | `sqlite:///./movie_locations.db` | Conexión a la base. Para Postgres: `postgresql://usuario:clave@host:5432/base` |
+| `API_KEYS` | vacío | Keys válidas para escribir, separadas por comas |
+| `RATE_LIMIT` | `120/minute` | Tope de requests por IP y URL |
 
 `API_KEYS` es una lista separada por comas de las keys válidas para los endpoints de escritura
 (una por cliente permite rotarlas sin downtime). Si no está definida, todas las escrituras
@@ -42,7 +59,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 ## Migraciones
 
-El esquema de la base lo gestiona [Alembic](https://alembic.sqlalchemy.org/); la app ya no crea tablas al
+El esquema de la base lo gestiona [Alembic](https://alembic.sqlalchemy.org/); la app no crea tablas al
 arrancar. Antes del primer uso (y después de cada `git pull` con migraciones nuevas):
 
 ```bash
@@ -71,7 +88,8 @@ Conviene darle nombre explícito a las constraints nuevas: una constraint sin no
 
 ## Límite de requests
 
-Cada IP tiene un tope de requests (lecturas y escrituras, incluidos los intentos con key inválida).
+Cada IP tiene un tope de requests por URL (lecturas y escrituras, incluidos los intentos con key inválida).
+Cada ruta concreta lleva su propio contador: `/movies/1` y `/movies/2` cuentan por separado.
 Al superarlo responde `429` con el header `Retry-After`. Se configura con `RATE_LIMIT` en el `.env`
 (formato de [limits](https://limits.readthedocs.io/): `120/minute`, `10/second`, ...; default `120/minute`).
 
@@ -84,17 +102,45 @@ Esto frena a un cliente abusivo, no reemplaza la protección contra DDoS de red 
 
 ## Uso
 
-```bash
-# Iniciar servidor de desarrollo
-uvicorn app.main:app --reload
+Con el servidor corriendo (`uvicorn app.main:app --reload`):
 
-# Con host y puerto explícitos
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+- API: `http://localhost:8000`
+- Documentación interactiva (Swagger UI): `http://localhost:8000/docs`
+- Documentación alternativa (ReDoc): `http://localhost:8000/redoc`
+
+```bash
+# Películas cuyo título contiene "inception"
+curl "http://localhost:8000/movies/?title=inception"
+
+# Locaciones en Argentina
+curl "http://localhost:8000/locations/?country=argentina"
+
+# Dónde se filmó la película 1
+curl "http://localhost:8000/movies/1/locations"
 ```
 
-La API queda disponible en `http://localhost:8000`.
-Documentación interactiva (Swagger UI): `http://localhost:8000/docs`
-Documentación alternativa (ReDoc): `http://localhost:8000/redoc`
+Para escribir datos, ver [Autenticación](#autenticación).
+
+## Tests
+
+```bash
+pip install pytest httpx
+python -m pytest
+```
+
+`pytest` y `httpx` no están en `requirements.txt` porque producción no los necesita. Los tests de la API usan
+una base en memoria: no tocan tus datos.
+
+## Despliegue en Railway
+
+`railway.json` y `railpack.json` definen el arranque: aplica las migraciones y luego inicia uvicorn.
+En las variables del servicio hay que definir:
+
+- `DATABASE_URL`: la conexión a Postgres. Sin ella se usa un archivo SQLite dentro del contenedor, que se
+  pierde en cada despliegue salvo que haya un volumen.
+- `API_KEYS`: sin ella, todas las escrituras responden `401`.
+
+CORS acepta cualquier origen (`allow_origins=["*"]` en `app/main.py`); restríngelo si solo la usará un sitio.
 
 ## Estructura del proyecto
 
@@ -109,15 +155,19 @@ movie_location/
 │   │   ├── locations.py
 │   │   ├── movie_locations.py
 │   │   └── imports.py
-│   ├── main.py
-│   ├── auth.py
-│   ├── ratelimit.py
-│   ├── models.py
-│   ├── schemas.py
-│   ├── database.py
-│   └── config.py
+│   ├── main.py          # app, CORS y manejo de errores
+│   ├── auth.py          # validación de X-API-Key
+│   ├── ratelimit.py     # límite de requests por IP
+│   ├── crud.py          # consultas y escrituras en la base
+│   ├── models.py        # tablas (SQLAlchemy)
+│   ├── schemas.py       # entrada y salida (Pydantic)
+│   ├── database.py      # conexión y sesiones
+│   └── config.py        # variables de entorno
+├── tests/
+├── railway.json         # despliegue en Railway
+├── railpack.json
 ├── requirements.txt
-└── .env
+└── .env                 # lo creas tú, no está en git
 ```
 
 ## Modelos
@@ -151,13 +201,15 @@ correspondientes (get-or-create por nombre único).
 |-------|------|-------------|
 | `id` | Integer | Clave primaria |
 | `name` | String | Nombre de la locación |
-| `location_type` | String | `exterior` / `interior` / `mixto` |
-| `city` | String | Ciudad |
+| `location_type` | String | `exterior` / `interior` / `mixto` (opcional; la API no valida el valor) |
+| `city` | String | Ciudad (opcional) |
 | `country` | String | País |
 | `latitude` | Float | Latitud (opcional) |
 | `longitude` | Float | Longitud (opcional) |
 | `description` | String | Descripción (opcional) |
 | `created_at` | DateTime | Fecha de creación |
+
+> La combinación `(latitude, longitude)` es única; las locaciones sin coordenadas no tienen esa restricción.
 
 > `source_text` (interno, no expuesto en la API) guarda el string crudo de `filming_locations`
 > del CSV de origen cuando la locación viene del pipeline de `movie_location_data_cl`; es la
@@ -198,25 +250,27 @@ la incluyas en un frontend público. Sirve la API solo por HTTPS en producción.
 > Los métodos `POST`, `PUT` y `DELETE` de todas las secciones requieren `X-API-Key`.
 >
 > En los listados, `limit` va de 1 a 500 (default 100); fuera de ese rango responde `400`.
+> Los filtros de texto buscan coincidencias parciales, sin distinguir mayúsculas.
 
 ### Películas — `/movies`
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `GET` | `/movies/` | Listar películas (filtros: `genre`, `skip`, `limit`) |
+| `GET` | `/movies/` | Listar películas (filtros: `title`, `genre`, `skip`, `limit`) |
 | `POST` | `/movies/` | Crear película |
 | `GET` | `/movies/{movie_id}` | Obtener película por ID |
-| `PUT` | `/movies/{movie_id}` | Actualizar película |
-| `DELETE` | `/movies/{movie_id}` | Eliminar película |
+| `GET` | `/movies/{movie_id}/locations` | Locaciones de una película (máximo 100, sin paginación) |
+| `PUT` | `/movies/{movie_id}` | Actualizar película (solo los campos enviados) |
+| `DELETE` | `/movies/{movie_id}` | Eliminar película y sus asociaciones (no las locaciones) |
 
 ### Locaciones — `/locations`
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `GET` | `/locations/` | Listar locaciones (filtros: `city`, `country`, `skip`, `limit`) |
+| `GET` | `/locations/` | Listar locaciones (filtros: `city`, `country`, `type`, `skip`, `limit`) |
 | `POST` | `/locations/` | Crear locación |
 | `GET` | `/locations/{location_id}` | Obtener locación por ID |
-| `PUT` | `/locations/{location_id}` | Actualizar locación |
+| `PUT` | `/locations/{location_id}` | Actualizar locación (solo los campos enviados) |
 | `DELETE` | `/locations/{location_id}` | Eliminar locación |
 
 ### Asociaciones — `/movie-locations`
@@ -263,6 +317,19 @@ Responde `200` con los conteos del lote. "updated" y "existing" significan que y
 {"movies_created": 1, "movies_updated": 0, "locations_created": 1, "locations_updated": 0,
  "associations_created": 1, "associations_existing": 0}
 ```
+
+### Códigos de error
+
+Los errores devuelven JSON con un campo `detail`; los de validación agregan `errors` con el campo y el motivo.
+
+| Código | Significado |
+|--------|-------------|
+| `400` | Datos o parámetros inválidos |
+| `401` | API key ausente o inválida |
+| `404` | El recurso no existe |
+| `409` | Ya existe o viola una restricción de unicidad |
+| `429` | Límite de requests superado; espera lo que indique `Retry-After` |
+| `503` | Error en la base de datos |
 
 ## Licencia
 
