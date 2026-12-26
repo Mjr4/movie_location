@@ -25,6 +25,10 @@ if not config.API_KEYS:
 app = FastAPI(title="Movie Locations API")
 
 app.state.limiter = limiter
+# La documentación no consume el límite. Va antes de los include_router: acá app.routes solo tiene
+# las rutas que crea FastAPI (/docs, /redoc, /openapi.json).
+for route in app.routes:
+    limiter.exempt(route.endpoint)
 app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 # Va antes que CORS para que CORS quede más externo y los 429 también lleven sus headers
 app.add_middleware(SlowAPIMiddleware)

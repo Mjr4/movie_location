@@ -22,7 +22,8 @@ def client_ip(request: Request) -> str:
 # El límite se lee en cada request (callable) para poder sobreescribirlo en tests.
 limiter = Limiter(
     key_func=client_ip,
-    default_limits=[lambda: config.RATE_LIMIT],
+    # application_limits: un contador por IP para toda la API; default_limits cuenta por URL (/movies/1, /movies/2...).
+    application_limits=[lambda: config.RATE_LIMIT],
     headers_enabled=True,
 )
 

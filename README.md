@@ -47,7 +47,7 @@ Se configura con variables de entorno o con un archivo `.env` en la raíz del pr
 |----------|---------|-------------|
 | `DATABASE_URL` | `sqlite:///./movie_locations.db` | Conexión a la base. Para Postgres: `postgresql://usuario:clave@host:5432/base` |
 | `API_KEYS` | vacío | Keys válidas para escribir, separadas por comas |
-| `RATE_LIMIT` | `120/minute` | Tope de requests por IP y URL |
+| `RATE_LIMIT` | `120/minute` | Tope de requests por IP, sumando todas las rutas |
 
 `API_KEYS` es una lista separada por comas de las keys válidas para los endpoints de escritura
 (una por cliente permite rotarlas sin downtime). Si no está definida, todas las escrituras
@@ -88,8 +88,8 @@ Conviene darle nombre explícito a las constraints nuevas: una constraint sin no
 
 ## Límite de requests
 
-Cada IP tiene un tope de requests por URL (lecturas y escrituras, incluidos los intentos con key inválida).
-Cada ruta concreta lleva su propio contador: `/movies/1` y `/movies/2` cuentan por separado.
+Cada IP tiene un tope de requests para toda la API, sumando todas las rutas (lecturas y escrituras, incluidos
+los intentos con key inválida). La documentación (`/docs`, `/redoc`, `/openapi.json`) no cuenta.
 Al superarlo responde `429` con el header `Retry-After`. Se configura con `RATE_LIMIT` en el `.env`
 (formato de [limits](https://limits.readthedocs.io/): `120/minute`, `10/second`, ...; default `120/minute`).
 

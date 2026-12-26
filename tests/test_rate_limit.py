@@ -56,3 +56,24 @@ def test_spoofed_forwarded_for_does_not_evade_limit(anon_client, monkeypatch):
     # IP falsa en la misma línea y en un header repetido
     assert anon_client.get("/movies/", headers={"X-Forwarded-For": "9.9.9.9, 1.1.1.1"}).status_code == 429
     assert anon_client.get("/movies/", headers=[("X-Forwarded-For", "8.8.8.8"), real]).status_code == 429
+
+
+def test_limit_is_shared_across_urls(anon_client, monkeypatch):
+    monkeypatch.setattr(config, "RATE_LIMIT", "3/minute")
+    assert anon_client.get("/movies/1").status_code == 404
+    assert anon_client.get("/movies/2").status_code == 404
+    assert anon_client.post("/locations/", json={}).status_code == 401
+
+    r = anon_client.get("/movies/3")
+    assert r.status_code == 429
+    assert int(r.headers["retry-after"]) > 0
+
+
+def test_docs_do_not_consume_limit(anon_client, monkeypatch):
+    monkeypatch.setattr(config, "RATE_LIMIT", "1/minute")
+    for path in ("/docs", "/redoc", "/openapi.json") * 2:
+        assert anon_client.get(path).status_code == 200
+
+    assert anon_client.get("/movies/").status_code == 200
+    assert anon_client.get("/movies/").status_code == 429
+    assert anon_client.get("/docs").status_code == 200  # accesible aun con el límite agotado
