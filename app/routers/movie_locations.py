@@ -10,7 +10,7 @@ router = APIRouter(prefix="/movie-locations", tags=["movie-locations"])
 
 
 @router.get("/", response_model=list[schemas.MovieLocationRead])
-def list_movie_locations(skip: int = 0, limit: int = Query(100, ge=1, le=MAX_PAGE_SIZE), db: Session = Depends(get_db)):
+def list_movie_locations(skip: schemas.DbInt = 0, limit: int = Query(100, ge=1, le=MAX_PAGE_SIZE), db: Session = Depends(get_db)):
     return crud.get_movie_locations(db, skip=skip, limit=limit)
 
 
@@ -24,7 +24,7 @@ def create_movie_location(data: schemas.MovieLocationCreate, db: Session = Depen
 
 
 @router.delete("/{movie_location_id}", status_code=204, dependencies=[Depends(require_api_key)])
-def delete_movie_location(movie_location_id: int, db: Session = Depends(get_db)):
+def delete_movie_location(movie_location_id: schemas.DbInt, db: Session = Depends(get_db)):
     db_ml = crud.delete_movie_location(db, movie_location_id)
     if not db_ml:
         raise HTTPException(status_code=404, detail="Asociación no encontrada")

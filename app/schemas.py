@@ -1,8 +1,16 @@
 from pydantic import BaseModel, Field
 from datetime import datetime
-from typing import Optional
+from typing import Annotated, Optional
 
 from .config import MAX_IMPORT_BATCH
+
+# Rango de INTEGER en Postgres: un número mayor haría fallar la consulta en vez de responder 400.
+DbInt = Annotated[int, Field(ge=0, le=2**31 - 1)]
+Latitude = Annotated[float, Field(ge=-90, le=90)]
+Longitude = Annotated[float, Field(ge=-180, le=180)]
+
+# En los esquemas *Update, `campo: tipo = None` significa que se puede omitir pero no enviar null
+# (Pydantic no valida los defaults). Optional queda para los campos que sí se pueden vaciar.
 
 
 # ── Location ──────────────────────────────────────────────────────────────────
@@ -18,16 +26,18 @@ class LocationBase(BaseModel):
 
 
 class LocationCreate(LocationBase):
-    pass
+    # El rango se valida solo al escribir: en LocationBase rompería la lectura de filas viejas fuera de rango.
+    latitude: Optional[Latitude] = None
+    longitude: Optional[Longitude] = None
 
 
 class LocationUpdate(BaseModel):
-    name: Optional[str] = None
+    name: str = None
     location_type: Optional[str] = None
     city: Optional[str] = None
-    country: Optional[str] = None
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
+    country: str = None
+    latitude: Optional[Latitude] = None
+    longitude: Optional[Longitude] = None
     description: Optional[str] = None
 
 
@@ -59,7 +69,7 @@ class GenreRead(BaseModel):
 
 class MovieBase(BaseModel):
     title: str
-    year: int
+    year: DbInt
     directors: list[str] = []
     genres: list[str] = []
     imdb_id: Optional[str] = None
@@ -70,10 +80,10 @@ class MovieCreate(MovieBase):
 
 
 class MovieUpdate(BaseModel):
-    title: Optional[str] = None
-    year: Optional[int] = None
-    directors: Optional[list[str]] = None
-    genres: Optional[list[str]] = None
+    title: str = None
+    year: DbInt = None
+    directors: list[str] = None
+    genres: list[str] = None
     imdb_id: Optional[str] = None
 
 
@@ -99,8 +109,8 @@ class MovieRead(MovieSummary):
 # ── MovieLocation ─────────────────────────────────────────────────────────────
 
 class MovieLocationCreate(BaseModel):
-    movie_id: int
-    location_id: int
+    movie_id: DbInt
+    location_id: DbInt
     scene_description: Optional[str] = None
     notes: Optional[str] = None
 
@@ -120,15 +130,15 @@ class ImportLocation(BaseModel):
     name: str
     city: Optional[str] = None
     country: str
-    latitude: float = Field(ge=-90, le=90)  # clave natural junto con longitude
-    longitude: float = Field(ge=-180, le=180)
+    latitude: Latitude  # clave natural junto con longitude
+    longitude: Longitude
     source_text: Optional[str] = None  # solo se escribe al insertar; no se expone en LocationRead
 
 
 class ImportMovie(BaseModel):
     imdb_id: str = Field(min_length=1)  # clave natural de movies
     title: str
-    year: int
+    year: DbInt
     directors: list[str] = []
     genres: list[str] = []
     locations: list[ImportLocation] = []
