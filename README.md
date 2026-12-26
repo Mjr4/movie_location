@@ -76,8 +76,10 @@ Al superarlo responde `429` con el header `Retry-After`. Se configura con `RATE_
 (formato de [limits](https://limits.readthedocs.io/): `120/minute`, `10/second`, ...; default `120/minute`).
 
 El contador vive en memoria del proceso: si corres varios workers, cada uno cuenta por separado.
-Detrás de un proxy o load balancer, arranca uvicorn con `--proxy-headers --forwarded-allow-ips=<ip-del-proxy>`;
-si no, todas las requests parecen venir de la IP del proxy y comparten un solo contador.
+La IP del cliente es la última entrada de `X-Forwarded-For`, la que agrega el proxy (ej. Railway); las anteriores
+las puede inventar el cliente. Se asume exactamente un proxy delante: sin proxy, el header es falsificable, y con
+más de uno (ej. Cloudflare) hay que ajustar `client_ip` en `app/ratelimit.py`.
+No uses `--forwarded-allow-ips='*'`: uvicorn tomaría la primera entrada, que controla el cliente.
 Esto frena a un cliente abusivo, no reemplaza la protección contra DDoS de red (CDN, proxy, firewall).
 
 ## Uso

@@ -39,3 +39,20 @@ def test_429_keeps_cors_headers(anon_client, monkeypatch):
     r = anon_client.get("/movies/", headers=headers)
     assert r.status_code == 429
     assert r.headers["access-control-allow-origin"] == "*"
+
+
+def test_clients_behind_proxy_have_separate_limits(anon_client, monkeypatch):
+    monkeypatch.setattr(config, "RATE_LIMIT", "1/minute")
+    a, b = {"X-Forwarded-For": "1.1.1.1"}, {"X-Forwarded-For": "2.2.2.2"}
+    assert anon_client.get("/movies/", headers=a).status_code == 200
+    assert anon_client.get("/movies/", headers=a).status_code == 429
+    assert anon_client.get("/movies/", headers=b).status_code == 200
+
+
+def test_spoofed_forwarded_for_does_not_evade_limit(anon_client, monkeypatch):
+    monkeypatch.setattr(config, "RATE_LIMIT", "1/minute")
+    real = ("X-Forwarded-For", "1.1.1.1")
+    assert anon_client.get("/movies/", headers=[real]).status_code == 200
+    # IP falsa en la misma línea y en un header repetido
+    assert anon_client.get("/movies/", headers={"X-Forwarded-For": "9.9.9.9, 1.1.1.1"}).status_code == 429
+    assert anon_client.get("/movies/", headers=[("X-Forwarded-For", "8.8.8.8"), real]).status_code == 429

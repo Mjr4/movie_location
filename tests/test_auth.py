@@ -75,3 +75,10 @@ def test_no_configured_keys_fails_closed(anon_client, monkeypatch):
         "/movies/", json={"title": "X", "year": 2020}, headers={"X-API-Key": ""}
     )
     assert r.status_code == 401
+
+
+def test_non_ascii_key_is_rejected(anon_client):
+    r = anon_client.post(
+        "/movies/", json={"title": "X", "year": 2020}, headers={"X-API-Key": "ñ".encode("latin-1")}
+    )
+    assert r.status_code == 401

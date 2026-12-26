@@ -9,12 +9,19 @@ from . import config
 
 parse(config.RATE_LIMIT)  # falla al arrancar si RATE_LIMIT es inválido, no en la primera request
 
+
+def client_ip(request: Request) -> str:
+    # La última entrada de X-Forwarded-For la agrega el edge de Railway (la IP que vio);
+    # las anteriores las controla el cliente y no son confiables.
+    # ponytail: asume un solo proxy delante; si se agrega Cloudflare, tomar la penúltima.
+    # getlist: el header puede venir repetido y .get() solo devolvería la primera línea.
+    last = ",".join(request.headers.getlist("x-forwarded-for")).split(",")[-1].strip()
+    return last or get_remote_address(request)
+
+
 # El límite se lee en cada request (callable) para poder sobreescribirlo en tests.
-# La key es request.client.host: detrás de un proxy (ej. Railway), uvicorn necesita
-# --forwarded-allow-ips='*' para tomar la IP real de X-Forwarded-For en vez de la del
-# proxy (proxy_headers ya viene activado por default, pero forwarded_allow_ips no).
 limiter = Limiter(
-    key_func=get_remote_address,
+    key_func=client_ip,
     default_limits=[lambda: config.RATE_LIMIT],
     headers_enabled=True,
 )
